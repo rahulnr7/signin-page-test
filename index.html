@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign-in page test</title>
+<script src="https://accounts.google.com/gsi/client" async defer onload="initGsi()"></script>
+<style>
+  body{font-family:-apple-system,Arial,sans-serif;margin:24px;max-width:560px}
+  h2{margin:0 0 12px} td{padding:4px 12px 4px 0} .ok{color:#0a7a2f} .bad{color:#b00020}
+  pre{background:#f4f4f4;padding:8px;overflow:auto}
+</style>
+</head>
+<body>
+<h2>Sign-in page test</h2>
+<p>Claim in the link: <b id="claim">(none)</b></p>
+<div id="btn"></div>
+<div id="out"></div>
+<script>
+  // Both values are public identifiers, not secrets.
+  var CLIENT_ID = '789090947175-is5174o538ahfrdg8tg95nvfmcktv23n.apps.googleusercontent.com';
+  var API = 'https://script.google.com/macros/s/AKfycbw8oo7RxSUaHnAHlhguzWP4LNKlLSsStMiwl7vbfCwIiZvNLB1dgAVC7s-bv9ZE_YzoWw/exec';
+  var params = new URLSearchParams(location.search);
+  var claim = params.get('claim') || '';
+  var hint = params.get('hint') || '';
+  document.getElementById('claim').textContent = claim || '(none)';
+
+  function show(html) { document.getElementById('out').innerHTML = html; }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+  function initGsi() {
+    var cfg = { client_id: CLIENT_ID, callback: onCredential, hd: 'civexsolutions.com', auto_select: false };
+    if (hint) cfg.login_hint = hint;
+    google.accounts.id.initialize(cfg);
+    google.accounts.id.renderButton(document.getElementById('btn'),
+      { theme: 'filled_blue', size: 'large', text: 'signin_with', shape: 'rectangular' });
+  }
+
+  function onCredential(resp) {
+    show('<p>Checking with the server...</p>');
+    // No Content-Type header on purpose: a plain text body is a "simple" request,
+    // so the browser does not need a CORS pre-flight to the Apps Script address.
+    fetch(API, { method: 'POST', body: JSON.stringify({ token: resp.credential, claim: claim }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var rows = (d.checks || []).map(function (x) {
+          return '<tr><td>' + esc(x[0]) + '</td><td class="' + (x[1] ? 'ok' : 'bad') + '">' + (x[1] ? 'pass' : 'FAIL') + '</td></tr>';
+        }).join('');
+        show('<h3 class="' + (d.ok ? 'ok' : 'bad') + '">' + (d.ok ? 'Verified' : 'Refused') + '</h3>' +
+          (d.ok ? '<p>Verified email: <b>' + esc(d.email) + '</b></p><p>Claim carried through: <b>' + esc(d.claim) + '</b></p>' : '') +
+          '<table>' + rows + '</table>');
+      })
+      .catch(function (err) {
+        show('<p class="bad">Could not reach the server: ' + esc(err) + '</p>');
+      });
+  }
+</script>
+</body>
+</html>
